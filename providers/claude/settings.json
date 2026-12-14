@@ -1,5 +1,5 @@
 {
-  "model": "fable",
+  "model": "opus",
   "hooks": {
     "SessionStart": [
       {
@@ -20,7 +20,7 @@
     ]
   },
   "enabledPlugins": {
-    "rust-analyzer-lsp@claude-plugins-official": true
+    "rust-analyzer-lsp@claude-plugins-official": false
   },
   "effortLevel": "xhigh",
   "modelSettings": {
@@ -31,7 +31,7 @@
       "effortLevel": "medium"
     },
     "claude-opus-5-5": {
-      "effortLevel": "high"
+      "effortLevel": "medium"
     }
   },
   "tui": "fullscreen",
@@ -70,5 +70,12 @@
       "**Org-specific CLiS**: None configured",
       "**Routine under this repo prefix**: package.json scripts (dev, build, lint, test, db:migrate, db:seed, etc.) and gcloud/terraform usage scoped to infra/ in this repo"
     ]
+  },
+  "skillOverrides": {
+    "evaluate-agents": "off",
+    "grill-me": "off"
+  },
+  "permissions": {
+    "defaultMode": "auto"
   }
 }
