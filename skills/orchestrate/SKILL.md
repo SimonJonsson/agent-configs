@@ -80,10 +80,13 @@ repository so it never lands in a commit. Worktrees go beside it in
 
 ## 4. Get the go
 
-Show the user the plan: waves, items, models, and the **merge policy** (default:
-the user merges; alternatively "orchestrator merges once checks pass and review
-is clean"). Dispatch only after an explicit go. This is the one approval for
-the run; afterwards, act within it and ask only when something changes it.
+Show the user the plan: waves, items, models, and the **merge policy**. Default: the user merges.
+The usual alternative: the orchestrator merges when every check passed and the review is clean or answered,
+and the user still decides on anything that changes infrastructure or needs an apply, deletes substantive
+files or data, changes permissions, secrets or team settings, or reverses a decision. Also agree when a PR
+must contain the default branch's tip: only when that branch changed something the PR depends on (a conflict,
+a file both changed, or a shared module/config selecting the same tests or CI jobs), so a train of disjoint
+PRs doesn't re-run CI once per merge. Record the policy in `plan.md`; workers never merge.
 
 ## 5. Dispatch a wave
 
@@ -120,18 +123,37 @@ misrouted. For each report:
   get their attention with
   `herdr notification show "<item> needs input" --body "<question>" --sound request`,
   then relay the answer to the worker.
-- **pr-up**: review. Run `checker` against the worktree path and the PR
+- **Keep reviews fast.** The worker has already run the checker and the repo's reviewers, and CI has run the
+  suite. Your review adds an independent eye only where it pays: give a checker a narrow focus (the risky part:
+  deploy safety, data loss, security, behaviour parity) and a time budget (about 10 minutes), tell it not to
+  re-run what CI already ran, and skip it for small diffs you can read yourself.
+- **pr-up**: the worker sends this as soon as the PR is open, while CI runs, so your review overlaps CI; it
+  then watches CI itself and sends `ci-green` or `ci-failed` (and fixes failures). Merge only after `ci-green`.
+  Workers report to this session's socket (`$RUN/orchestrator-address`, written by dispatch.sh): the session
+  name often doesn't resolve from a worker. Workers also run the checker and the repository's own review agents (`.claude/agents/*reviewer*.md`) before opening the PR, and say what they found. Then review. Run `checker` against the worktree path and the PR
   (`gh pr diff <n>`), read the diff against the brief, and consult the
   `consultant` for high-stakes items. Send concrete feedback to the worker, or
   approve. With approval: merge if the merge policy allows, otherwise tell the
   user the PR is ready.
 - **done**: mark the item done in `plan.md`.
+- **merged** (you merged it, or the user says they did; confirm with
+  `gh pr view <n> --json state`): close that worker right away, don't wait for
+  the end of the run. Check its worktree is clean and pushed (`git status -sb`
+  in it), then `herdr worktree remove --workspace <workspace from workers/<item>.json>`,
+  which ends its session too; confirm with `herdr agent list`. If the worktree
+  has uncommitted or unpushed work, ask the user before removing it. Mark the
+  item merged and closed in `plan.md`.
 - **failed**: notify the user the same way if it needs them; read the worker (`herdr agent read w-<item> --source recent-unwrapped --lines 150`),
   decide whether to re-brief it, split the item, or take it to the user.
 
 If the user asks for status, or nothing has arrived for a long while, check
 `herdr agent list` for workers in `blocked` state (usually a permission prompt)
-and tell the user which pane needs them. Never answer a worker's permission
+and tell the user which pane needs them.
+A worker's name-addressed report can fail to reach this session (it may not appear
+in the worker's `ListAgents`). So right after dispatching, send each worker one short
+message (it gives them a `from` address to reply to), and when a worker goes idle
+without reporting, read its pane (`herdr agent read w-<item> --source recent-unwrapped`)
+and `$RUN/workers/<item>.report.md` instead of waiting. Never answer a worker's permission
 prompt yourself.
 
 When every item in a wave has merged, update the remaining briefs for what
@@ -140,7 +162,7 @@ changed and dispatch the next wave (its base is the new `main`).
 ## 7. Finish
 
 - Summarize for the user: each item, its PR, what merged, what is left.
-- For each merged item, remove its worktree and workspace:
+- For each merged item not already closed (step 6, **merged**), remove its worktree and workspace:
   `herdr worktree remove --workspace <workspace from workers/<item>.json>`.
   Only remove workspaces this run created, and only after their PR merged or
   the user said to drop them. Unmerged worktrees stay.
