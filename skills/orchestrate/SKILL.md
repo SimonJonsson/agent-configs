@@ -51,6 +51,12 @@ which branches from `main` after the earlier wave merges. Default to at most 3
 workers at once. One item is a valid plan: the gain is then a clean worktree and
 a reviewed PR, not parallelism.
 
+**Hot spots go in sequence.** Before dispatching a wave, name the shared files several items would change: a
+registry or aggregation module, a shared journey/e2e test, protocol types, a fixture. Items that change the same hot
+spot run one after another (or the later one branches from the earlier one's PR), even when their other files are
+disjoint; independent items stay parallel. Record the hot spots in `plan.md`. Parallel items on one hot spot cost a
+merge-of-main round and a re-test per later PR (15 Dec: 23 extra rounds for 13 PRs).
+
 If the plan involves design choices with lasting consequences, money, data
 integrity, security or concurrency, have the `consultant` review it (in the
 background) before you present it.
@@ -87,6 +93,16 @@ files or data, changes permissions, secrets or team settings, or reverses a deci
 must contain the default branch's tip: only when that branch changed something the PR depends on (a conflict,
 a file both changed, or a shared module/config selecting the same tests or CI jobs), so a train of disjoint
 PRs doesn't re-run CI once per merge. Record the policy in `plan.md`; workers never merge.
+
+**When main moved after a green PR** (check `git merge-tree` and the overlap of files changed on both sides):
+- No overlap: merge as is.
+- Overlap only in docs, generated files (that the repo regenerates and CI checks) or frontend-only code, and it
+  merges clean: update the branch through GitHub (`gh api -X PUT repos/<o>/<r>/pulls/<n>/update-branch`), wait for CI
+  on the new head, merge. No worker round, no e2e.
+- Overlap in backend wiring, events, records, a shared journey/e2e test or fixtures, or a conflict: the worker merges
+  main, resolves, and runs the slow suite once on the merged commit.
+- Queue PRs that share a hot spot back to back, and tell the next one to wait for "<n> merged" before it merges main,
+  so it merges main once, not once per landing.
 
 ## 5. Dispatch a wave
 

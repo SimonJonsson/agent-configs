@@ -63,6 +63,11 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 [ -n "$orch_addr" ] || die "no Claude socket in /tmp/cc-socks for an ancestor of this shell: run dispatch from the orchestrator's session"
 echo "$orch_addr" > "$run_dir/orchestrator-address"
+# Keep the Mac awake while the orchestrator lives: a sleeping machine hung an e2e run for 11 h (15 Dec) and stalled
+# every worker overnight. One caffeinate per orchestrator, tied to its pid, so it ends with the session.
+if command -v caffeinate >/dev/null 2>&1 && ! pgrep -f "caffeinate -i -w $pid\$" >/dev/null; then
+    nohup caffeinate -i -w "$pid" >/dev/null 2>&1 &
+fi
 worker="w-$item"
 run=$(basename "$run_dir")
 session="$run/$item"   # unique Claude session name, as ListAgents shows it
@@ -109,6 +114,8 @@ Answers and review feedback come back as messages from \`$orch\`, tagged \`[$run
 2. Always open a PR; never leave finished work only on a branch. Commit with clear messages, push the branch, and open a PR into \`${base#origin/}\` with \`gh pr create\`. Never merge, not even with green checks: merging is the orchestrator's or the user's (plan.md, "Merge policy"). Never push with \`--no-verify\` or force-push; if a hook blocks you, report \`needs-input\`.
 3. Wait for the PR's CI checks with one background command (\`gh pr checks <n> --watch\`, run in the background) and stay idle until it notifies you; never poll with sleep or until loops, and don't wait for a second CodeRabbit round. If one fails, read it (\`gh run view <run> --log-failed\`), fix it, push, and wait again. A failure your change didn't cause (it also fails on the base branch) is \`needs-input\`, with the evidence.
 4. Report \`pr-up\` as soon as the PR is open, then watch CI and report \`ci-green\` (or \`ci-failed\` and fix it). The orchestrator may send review feedback meanwhile: address it, push, and report again.
+5. Always report the result of every slow check you ran (e2e, screenshot suites, evals, real-model trials), pass or fail, with the commit it ran on, without being asked: \`ci-green\` means CI is green AND the slow suite passed on that same head. If a run was superseded or killed, say so and rerun once on the new head.
+6. If a push fails because the connection dropped while a hook ran (SSH idle), push again with a keepalive (\`git -c core.sshCommand='ssh -o ServerAliveInterval=15 -o ServerAliveCountMax=8' push\`) or over HTTPS (\`git -c 'credential.helper=!gh auth git-credential' push https://github.com/<owner>/<repo>.git <branch>:<branch>\`); never loop the same push.
 
 Never deploy, apply infrastructure, or change shared external state unless the brief explicitly says so. If the brief is ambiguous on something that matters, report \`needs-input\` rather than guess.
 PROTO
